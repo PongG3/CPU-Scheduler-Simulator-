@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CPU Scheduling Simulator</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="app">
+
+    <!-- ============ Header ============ -->
+    <header class="app-header">
+      <h1>CPU Scheduling Simulator</h1>
+      <p class="subtitle">FCFS · SJF · Priority · Round Robin &nbsp;—&nbsp; all times in ms</p>
+    </header>
+
+    <!-- ============ Input card ============ -->
+    <section class="card">
+      <div class="card-head">
+        <h2>Processes</h2>
+        <button id="add-btn" class="btn btn-ghost" type="button">+ Add Process</button>
+      </div>
+
+      <div class="table-wrap">
+        <table class="data-table input-table">
+          <thead>
+            <tr>
+              <th>Process</th>
+              <th>Arrival Time (ms)</th>
+              <th>Burst Time (ms)</th>
+              <th>Priority</th>
+              <th class="col-action"><span class="sr-only">Remove</span></th>
+            </tr>
+          </thead>
+          <tbody id="process-body"></tbody>
+        </table>
+      </div>
+
+      <div class="toolbar">
+        <div class="field">
+          <label for="algorithm">Algorithm</label>
+          <select id="algorithm">
+            <option value="FCFS">FCFS (Non-preemptive)</option>
+            <option value="SJF">SJF (Non-preemptive)</option>
+            <option value="PRIORITY">Priority (Non-preemptive)</option>
+            <option value="RR">Round Robin (Preemptive)</option>
+          </select>
+        </div>
+
+        <div class="field" id="tq-field" hidden>
+          <label for="tq">Time Quantum (ms)</label>
+          <input id="tq" type="number" min="1" step="1" value="4">
+        </div>
+
+        <div class="toolbar-actions">
+          <button id="reset-btn" class="btn btn-ghost" type="button" title="Restore the 6 default processes">Reset</button>
+          <button id="clear-btn" class="btn btn-ghost" type="button" title="Remove all processes">Clear</button>
+          <button id="run-btn" class="btn btn-primary" type="button">Run Simulation</button>
+        </div>
+      </div>
+
+      <div id="error-box" class="error-box" role="alert" hidden></div>
+    </section>
+
+    <!-- ============ Output ============ -->
+    <p id="placeholder" class="placeholder" hidden></p>
+
+    <div id="output" hidden>
+      <section class="card">
+        <div class="card-head">
+          <h2>Gantt Chart</h2>
+          <span id="algo-tag" class="tag"></span>
+        </div>
+        <div id="gantt" class="gantt"></div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>Results</h2>
+        </div>
+
+        <div id="summary" class="summary"></div>
+
+        <div class="table-wrap">
+          <table class="data-table results-table">
+            <thead>
+              <tr>
+                <th>Process</th>
+                <th>AT (ms)</th>
+                <th>BT (ms)</th>
+                <th>Priority</th>
+                <th>CT (ms)</th>
+                <th>TAT (ms)</th>
+                <th>WT (ms)</th>
+              </tr>
+            </thead>
+            <tbody id="results-body"></tbody>
+            <tfoot id="results-foot"></tfoot>
+          </table>
+        </div>
+
+        <p class="formula">TAT = CT − AT &nbsp;·&nbsp; WT = TAT − BT &nbsp;·&nbsp; AWT = TWT ÷ n &nbsp;·&nbsp; ATAT = TTAT ÷ n</p>
+
+        <details class="trace">
+          <summary>Execution trace</summary>
+          <ol id="trace-list"></ol>
+        </details>
+      </section>
+    </div>
+
+  </div>
+</body>
+</html>
