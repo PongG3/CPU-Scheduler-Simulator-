@@ -9,11 +9,11 @@
  *   3. Validation                      -> validateInputs()
  *   4. Scheduling algorithms           -> simulateFCFS(), simulateSJF(),
  *                                         simulatePriority(), simulateRoundRobin()
- *   5. Metric calculations             -> calculateMetrics(), compareAlgorithms()
+ *   5. Metric calculations             -> calculateMetrics()
  *   6. Rendering (DOM)                 -> renderProcessTable(), renderGantt(),
  *                                         renderPlayback(), renderResults(),
- *                                         renderComparison(), renderTrace()
- *   7. Controller & event wiring       -> runSimulation(), runComparison(), init()
+ *                                         renderTrace()
+ *   7. Controller & event wiring       -> runSimulation(), init()
  *
  * Every simulator returns the same shape:
  *   {
@@ -59,14 +59,6 @@ const PRESETS = [
   { key: 'single',   label: 'Single process (RR)',              algorithm: 'RR',       tq: 4, rows: [{ at: 2, bt: 10, pr: 1 }] },
   { key: 'decimal',  label: 'Decimal times',                    algorithm: 'FCFS',     tq: 4, rows: [{ at: 0, bt: 2.5, pr: 1 }, { at: 1, bt: 1.5, pr: 1 }] },
   { key: 'invalid',  label: 'Invalid inputs (validation demo)', algorithm: 'RR',       tq: 0, rows: [{ at: -1, bt: 0, pr: 1.5 }, { at: 2, bt: 5, pr: 0 }] },
-];
-
-/** The four algorithms, in the order used by "Compare All". */
-const ALGORITHMS = [
-  { key: 'FCFS',     label: 'FCFS' },
-  { key: 'SJF',      label: 'SJF' },
-  { key: 'PRIORITY', label: 'Priority' },
-  { key: 'RR',       label: 'Round Robin' },
 ];
 
 const ALGORITHM_LABELS = {
@@ -399,21 +391,6 @@ function calculateMetrics(processes, segments) {
   return { rows, n, twt, awt: twt / n, ttat, atat: ttat / n };
 }
 
-/**
- * "Compare All": runs all four algorithms on the same processes
- * and returns the metrics of each one.
- */
-function compareAlgorithms(processes, tq) {
-  return ALGORITHMS.map(({ key, label }) => {
-    const { segments } = simulate(key, processes, tq);
-    return {
-      key,
-      label: key === 'RR' ? `${label} (TQ = ${tq} ms)` : label,
-      metrics: calculateMetrics(processes, segments),
-    };
-  });
-}
-
 /* =========================================================================
  * 6. RENDERING (DOM)
  * ========================================================================= */
@@ -664,59 +641,17 @@ function renderTrace(trace) {
   });
 }
 
-/* ---------- Compare All ---------- */
-
-/**
- * Shows the comparison table and bar chart.
- * The lowest AWT and ATAT are highlighted (ties are all highlighted).
- */
-function renderComparison(results) {
-  const awts = results.map((r) => r.metrics.awt);
-  const atats = results.map((r) => r.metrics.atat);
-  const bestAWT = Math.min(...awts);
-  const bestATAT = Math.min(...atats);
-  const isBest = (value, best) => Math.abs(value - best) < EPS;
-  const namesWith = (key, best) => results.filter((r) => isBest(r.metrics[key], best)).map((r) => r.label).join(', ');
-  const ms = '<span class="unit">ms</span>';
-
-  $('compare-best').innerHTML =
-    `Lowest AWT: <strong>${namesWith('awt', bestAWT)}</strong> (${fmt2(bestAWT)} ms) &nbsp;·&nbsp; ` +
-    `Lowest ATAT: <strong>${namesWith('atat', bestATAT)}</strong> (${fmt2(bestATAT)} ms)`;
-
-  $('compare-body').innerHTML = results.map(({ label, metrics: m }) => `
-    <tr>
-      <td><strong>${label}</strong></td>
-      <td>${fmt2(m.twt)} ${ms}</td>
-      <td class="${isBest(m.awt, bestAWT) ? 'best' : ''}">${fmt2(m.awt)} ${ms}</td>
-      <td>${fmt2(m.ttat)} ${ms}</td>
-      <td class="${isBest(m.atat, bestATAT) ? 'best' : ''}">${fmt2(m.atat)} ${ms}</td>
-    </tr>`).join('');
-
-  // Bar lengths are relative to the largest value in the chart.
-  const max = Math.max(...awts, ...atats) || 1;
-  const bar = (cls, value) =>
-    `<div class="chart-bar ${cls}" style="width:${(value / max) * 100}%">${fmt2(value)}</div>`;
-
-  $('compare-chart').innerHTML = results.map(({ label, metrics: m }) => `
-    <div class="chart-row">
-      <div class="chart-label">${label}</div>
-      <div class="chart-bars">${bar('awt', m.awt)}${bar('atat', m.atat)}</div>
-    </div>`).join('');
-}
-
 /* ---------- Visibility helpers ---------- */
 
-/** Shows the placeholder message only when no result card is visible. */
+/** Shows the placeholder message only when the results are hidden. */
 function updatePlaceholder(message) {
-  const nothingShown = $('output').hidden && $('compare-card').hidden;
-  $('placeholder').hidden = !nothingShown;
+  $('placeholder').hidden = !$('output').hidden;
   if (message) $('placeholder').textContent = message;
 }
 
 function hideAllResults(message) {
   stopPlayback();
   $('output').hidden = true;
-  $('compare-card').hidden = true;
   updatePlaceholder(message);
 }
 
@@ -731,7 +666,7 @@ const state = {
   tq: String(DEFAULT_TQ),
 };
 
-const IDLE_MESSAGE = 'Click “Run Simulation” to see the Gantt chart and results, or “Compare All” to compare the four algorithms.';
+const IDLE_MESSAGE = 'Click “Run Simulation” to see the Gantt chart and results.';
 const EMPTY_MESSAGE = 'Add at least one process to run a simulation.';
 const INVALID_MESSAGE = 'Fix the highlighted inputs to see the results.';
 
@@ -768,38 +703,9 @@ function runSimulation() {
 }
 
 /**
- * "Compare All": runs all four algorithms on the current processes.
- * Round Robin uses the Time Quantum field, so TQ is always validated here.
- */
-function runComparison() {
-  if (state.rows.length === 0) {
-    renderValidation([]);
-    hideAllResults(EMPTY_MESSAGE);
-    return;
-  }
-
-  const { valid, processes, tq, errors } = validateInputs(state.rows, 'RR', state.tq);
-  if (state.algorithm !== 'RR') {
-    errors.forEach((e) => {
-      if (e.field === 'tq') e.message += ' Select Round Robin to edit it (Compare All uses it for Round Robin).';
-    });
-  }
-  renderValidation(errors);
-  if (!valid) {
-    hideAllResults(INVALID_MESSAGE);
-    return;
-  }
-
-  renderComparison(compareAlgorithms(processes, tq));
-  $('compare-card').hidden = false;
-  updatePlaceholder();
-  $('compare-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
-}
-
-/**
  * Called whenever an input, the algorithm or the process list changes.
  * Old results no longer match the inputs, so they are hidden until the
- * user clicks "Run Simulation" or "Compare All" again.
+ * user clicks "Run Simulation" again.
  */
 function clearResults() {
   renderValidation([]);
@@ -886,9 +792,8 @@ function init() {
     clearResults();
   });
 
-  // The ONLY places a simulation is started.
+  // The ONLY place a simulation is started.
   $('run-btn').addEventListener('click', runSimulation);
-  $('compare-btn').addEventListener('click', runComparison);
 
   $('reset-btn').addEventListener('click', () => loadPreset(PRESETS[0]));
 
@@ -927,6 +832,6 @@ if (typeof document !== 'undefined') {
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     validateInputs, simulateFCFS, simulateSJF, simulatePriority,
-    simulateRoundRobin, calculateMetrics, compareAlgorithms,
+    simulateRoundRobin, calculateMetrics,
   };
 }

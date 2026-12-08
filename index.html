@@ -62,7 +62,6 @@
         <div class="toolbar-actions">
           <button id="reset-btn" class="btn btn-ghost" type="button" title="Restore the 6 default processes">Reset</button>
           <button id="clear-btn" class="btn btn-ghost" type="button" title="Remove all processes">Clear</button>
-          <button id="compare-btn" class="btn btn-secondary" type="button" title="Run all four algorithms and compare them">Compare All</button>
           <button id="run-btn" class="btn btn-primary" type="button">Run Simulation</button>
         </div>
       </div>
@@ -130,36 +129,6 @@
         </details>
       </section>
     </div>
-
-    <!-- ============ Compare All ============ -->
-    <section class="card" id="compare-card" hidden>
-      <div class="card-head">
-        <h2>Algorithm Comparison</h2>
-      </div>
-
-      <div id="compare-best" class="compare-best"></div>
-
-      <div class="table-wrap">
-        <table class="data-table results-table">
-          <thead>
-            <tr>
-              <th>Algorithm</th>
-              <th>TWT (ms)</th>
-              <th>AWT (ms)</th>
-              <th>TTAT (ms)</th>
-              <th>ATAT (ms)</th>
-            </tr>
-          </thead>
-          <tbody id="compare-body"></tbody>
-        </table>
-      </div>
-
-      <div class="chart-legend">
-        <span><span class="legend-dot awt"></span>AWT (ms)</span>
-        <span><span class="legend-dot atat"></span>ATAT (ms)</span>
-      </div>
-      <div id="compare-chart" class="compare-chart"></div>
-    </section>
 
   </div>
 </body>

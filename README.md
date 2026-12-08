@@ -24,7 +24,6 @@ Operating Systems Final Project — a web app that simulates **FCFS**, **SJF**, 
 | + Add Process | Adds a new row (IDs P1, P2, P3… are assigned automatically) |
 | × | Removes that process |
 | Run Simulation | Validates the inputs and shows the Gantt chart and results |
-| Compare All | Runs all four algorithms and compares their AWT and ATAT |
 | Reset | Restores the 6 default processes |
 | Clear | Removes all processes |
 
@@ -190,7 +189,6 @@ SJF gives the lowest average waiting time for this data set.
 | 10 | Invalid Priority | Priority = 0 or 1.5 | Cell turns red, "Priority must be a whole number ≥ 1" | ✅ |
 | 11 | Invalid Time Quantum | TQ = 0 or 2.5 (Round Robin) | Field turns red, "Time Quantum must be a whole number ≥ 1" | ✅ |
 | 12 | Add / remove rows | Remove P2 from 6 processes | Remaining rows renumber to P1–P5 | ✅ |
-| 13 | Compare All | Default data, TQ = 4 | FCFS 23.50, SJF 21.67, Priority 21.83, RR 34.17 AWT; SJF highlighted as lowest | ✅ |
 
 Tests 1–11 can be loaded in one click from the **Load example…** menu.
 
@@ -210,8 +208,8 @@ Tests 1–11 can be loaded in one click from the **Load example…** menu.
 2. **Utilities** — formatting and the tie-break rule
 3. **Validation** — `validateInputs()`
 4. **Algorithms** — `simulateFCFS()`, `simulateSJF()`, `simulatePriority()`, `simulateRoundRobin()`
-5. **Metrics** — `calculateMetrics()` (CT, TAT, WT, totals, averages) and `compareAlgorithms()`
-6. **Rendering** — `renderGantt()`, `renderPlayback()`, `renderResults()`, `renderComparison()`, `renderTrace()`
-7. **Controller** — button events, `runSimulation()` and `runComparison()`
+5. **Metrics** — `calculateMetrics()` (CT, TAT, WT, totals, averages)
+6. **Rendering** — `renderGantt()`, `renderPlayback()`, `renderResults()`, `renderTrace()`
+7. **Controller** — button events and `runSimulation()`
 
 Tip: open **Execution trace** under the results to see every scheduling decision step by step.
