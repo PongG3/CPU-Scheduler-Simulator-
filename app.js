@@ -4,29 +4,34 @@
  * All times are in milliseconds (ms).
  *
  * File map (read top to bottom during a demo):
- *   1. Constants & default data
- *   2. Small utilities (formatting, tie-breaking)
+ *   1. Constants, default data & example presets
+ *   2. Small utilities (formatting, tie-breaking, random numbers)
  *   3. Validation                      -> validateInputs()
  *   4. Scheduling algorithms           -> simulateFCFS(), simulateSJF(),
  *                                         simulatePriority(), simulateRoundRobin()
- *   5. Metric calculations             -> calculateMetrics()
+ *   5. Metric calculations             -> calculateMetrics(), compareAlgorithms()
  *   6. Rendering (DOM)                 -> renderProcessTable(), renderGantt(),
- *                                         renderResults(), renderTrace()
- *   7. Controller & event wiring       -> runSimulation(), init()
+ *                                         renderPlayback(), renderResults(),
+ *                                         renderComparison(), renderTrace()
+ *   7. Controller & event wiring       -> runSimulation(), runComparison(), init()
  *
  * Every simulator returns the same shape:
  *   {
- *     segments: [{ pid: 'P1' | 'IDLE', start: Number, end: Number }, ...],
- *     trace:    ['human-readable step', ...]
+ *     segments: [{
+ *       pid: 'P1' | 'IDLE',  start: Number,  end: Number,
+ *       waiting: ['P3', ...],   // ready queue when this block started
+ *       note: 'short reason'    // why this block happened (used by playback)
+ *     }, ...],
+ *     trace: ['human-readable step', ...]
  *   }
- * The Gantt chart and the metrics are computed only from `segments`,
+ * The Gantt chart, playback and metrics are computed only from `segments`,
  * so all four algorithms share the same rendering and math code.
  * ========================================================================= */
 
 'use strict';
 
 /* =========================================================================
- * 1. CONSTANTS & DEFAULT DATA
+ * 1. CONSTANTS, DEFAULT DATA & EXAMPLE PRESETS
  * ========================================================================= */
 
 /** The 6 default processes. Process IDs (P1..Pn) come from the row order. */
@@ -41,6 +46,29 @@ const DEFAULT_PROCESSES = [
 
 const DEFAULT_TQ = 4;
 
+/**
+ * Ready-made examples for the "Load example" menu.
+ * They match the test cases in README.md, so each one can be shown live.
+ */
+const PRESETS = [
+  { key: 'default',  label: 'Default (6 processes)',            algorithm: 'FCFS',     tq: 4, rows: DEFAULT_PROCESSES },
+  { key: 'idle',     label: 'CPU idle gaps',                    algorithm: 'FCFS',     tq: 4, rows: [{ at: 3, bt: 2, pr: 1 }, { at: 8, bt: 3, pr: 1 }] },
+  { key: 'tieSJF',   label: 'Tie-breaking (SJF)',               algorithm: 'SJF',      tq: 4, rows: [{ at: 0, bt: 5, pr: 2 }, { at: 1, bt: 3, pr: 1 }, { at: 1, bt: 3, pr: 1 }] },
+  { key: 'tiePri',   label: 'Tie-breaking (Priority)',          algorithm: 'PRIORITY', tq: 4, rows: [{ at: 0, bt: 5, pr: 2 }, { at: 1, bt: 3, pr: 1 }, { at: 1, bt: 3, pr: 1 }] },
+  { key: 'rrEdge',   label: 'RR: arrival at quantum end',       algorithm: 'RR',       tq: 4, rows: DEFAULT_PROCESSES },
+  { key: 'single',   label: 'Single process (RR)',              algorithm: 'RR',       tq: 4, rows: [{ at: 2, bt: 10, pr: 1 }] },
+  { key: 'decimal',  label: 'Decimal times',                    algorithm: 'FCFS',     tq: 4, rows: [{ at: 0, bt: 2.5, pr: 1 }, { at: 1, bt: 1.5, pr: 1 }] },
+  { key: 'invalid',  label: 'Invalid inputs (validation demo)', algorithm: 'RR',       tq: 0, rows: [{ at: -1, bt: 0, pr: 1.5 }, { at: 2, bt: 5, pr: 0 }] },
+];
+
+/** The four algorithms, in the order used by "Compare All". */
+const ALGORITHMS = [
+  { key: 'FCFS',     label: 'FCFS' },
+  { key: 'SJF',      label: 'SJF' },
+  { key: 'PRIORITY', label: 'Priority' },
+  { key: 'RR',       label: 'Round Robin' },
+];
+
 const ALGORITHM_LABELS = {
   FCFS: 'FCFS',
   SJF: 'SJF (Non-preemptive)',
@@ -48,8 +76,14 @@ const ALGORITHM_LABELS = {
   RR: 'Round Robin',
 };
 
+/** Ranges used by the "Random" button. */
+const RANDOM_LIMITS = { defaultCount: 6, maxAT: 10, maxBT: 15, maxPriority: 5 };
+
 /** Minimum width of one Gantt block in px (chart scrolls only if there are many blocks). */
 const MIN_SEGMENT_PX = 56;
+
+/** Time between steps when the Gantt chart playback is playing (real ms). */
+const PLAY_INTERVAL = 900;
 
 /** Tolerance for floating-point comparisons when decimals are used. */
 const EPS = 1e-9;
@@ -70,7 +104,7 @@ const roundTime = (x) => Math.round(x * 1e6) / 1e6;
 /** Two-decimal formatting used for every computed metric. */
 const fmt2 = (x) => x.toFixed(2);
 
-/** Compact time label for the Gantt chart: "15" or "2.50". */
+/** Compact time label: "15" or "2.50". */
 const fmtTime = (x) => (Number.isInteger(x) ? String(x) : x.toFixed(2));
 
 /** "P3" -> 3 */
@@ -81,6 +115,9 @@ const makePid = (index) => `P${index + 1}`;
 
 /** Color for a process ID; the idle segment has its own CSS style. */
 const colorOf = (pid) => PALETTE[(pidNumber(pid) - 1) % PALETTE.length];
+
+/** Random whole number from min to max (both included). */
+const randomInt = (min, max) => min + Math.floor(Math.random() * (max - min + 1));
 
 /**
  * Shared tie-breaker for FCFS, SJF and Priority:
@@ -180,7 +217,10 @@ function simulateNonPreemptive(processes, compare, ruleText) {
     // --- CPU idle: nothing has arrived yet ---
     if (ready.length === 0) {
       const nextArrival = Math.min(...notStarted.map((p) => p.at));
-      segments.push({ pid: 'IDLE', start: currentTime, end: nextArrival });
+      segments.push({
+        pid: 'IDLE', start: currentTime, end: nextArrival,
+        waiting: [], note: 'no process has arrived yet',
+      });
       trace.push(`${fmtTime(currentTime)}–${fmtTime(nextArrival)} ms: CPU idle (no process has arrived).`);
       currentTime = nextArrival;
       continue;
@@ -192,7 +232,11 @@ function simulateNonPreemptive(processes, compare, ruleText) {
     const start = currentTime;
     currentTime = roundTime(currentTime + chosen.bt);
 
-    segments.push({ pid: chosen.id, start, end: currentTime });
+    segments.push({
+      pid: chosen.id, start, end: currentTime,
+      waiting: ready.slice(1).map((p) => p.id),
+      note: `${ruleText}, runs to completion`,
+    });
     trace.push(
       `t = ${fmtTime(start)} ms: ready ${listIds(ready)} → ${chosen.id} (${ruleText}) ` +
       `runs ${fmtTime(start)}–${fmtTime(currentTime)} ms.`
@@ -270,7 +314,10 @@ function simulateRoundRobin(processes, tq) {
     // --- CPU idle: queue empty, wait for the next arrival ---
     if (readyQueue.length === 0) {
       const nextArrival = incoming[0].at;
-      segments.push({ pid: 'IDLE', start: currentTime, end: nextArrival });
+      segments.push({
+        pid: 'IDLE', start: currentTime, end: nextArrival,
+        waiting: [], note: 'ready queue is empty',
+      });
       trace.push(`${fmtTime(currentTime)}–${fmtTime(nextArrival)} ms: CPU idle (ready queue empty).`);
       currentTime = nextArrival;
       const arrived = admitArrivals(currentTime);
@@ -280,12 +327,12 @@ function simulateRoundRobin(processes, tq) {
 
     // --- Run the front process for up to one quantum ---
     const current = readyQueue.shift();
+    const waitingAtStart = readyQueue.map((p) => p.id);
     const runFor = Math.min(tq, remaining.get(current.id));
     const start = currentTime;
     currentTime = roundTime(currentTime + runFor);
     const left = roundTime(remaining.get(current.id) - runFor);
     remaining.set(current.id, left);
-    segments.push({ pid: current.id, start, end: currentTime });
 
     // --- Boundary rule: new arrivals join BEFORE the preempted process ---
     const arrived = admitArrivals(currentTime);
@@ -300,6 +347,12 @@ function simulateRoundRobin(processes, tq) {
       note += `; ${current.id} finished`;
     }
     trace.push(`${note}. Queue ${listIds(readyQueue)}.`);
+
+    segments.push({
+      pid: current.id, start, end: currentTime,
+      waiting: waitingAtStart,
+      note: left > EPS ? `${fmtTime(left)} ms left → back of the queue` : 'finished',
+    });
   }
 
   return { segments, trace };
@@ -331,17 +384,34 @@ function simulate(algorithm, processes, tq) {
  */
 function calculateMetrics(processes, segments) {
   const rows = processes.map((p) => {
-    const ct = Math.max(...segments.filter((s) => s.pid === p.id).map((s) => s.end));
+    const own = segments.filter((s) => s.pid === p.id);
+    const last = own[own.length - 1];
+    const ct = last.end;
     const tat = roundTime(ct - p.at);
     const wt = roundTime(tat - p.bt);
-    return { ...p, ct, tat, wt };
+    return { ...p, ct, lastStart: last.start, tat, wt };
   });
 
   const n = rows.length;
   const twt = roundTime(rows.reduce((sum, r) => sum + r.wt, 0));
   const ttat = roundTime(rows.reduce((sum, r) => sum + r.tat, 0));
 
-  return { rows, twt, awt: twt / n, ttat, atat: ttat / n };
+  return { rows, n, twt, awt: twt / n, ttat, atat: ttat / n };
+}
+
+/**
+ * "Compare All": runs all four algorithms on the same processes
+ * and returns the metrics of each one.
+ */
+function compareAlgorithms(processes, tq) {
+  return ALGORITHMS.map(({ key, label }) => {
+    const { segments } = simulate(key, processes, tq);
+    return {
+      key,
+      label: key === 'RR' ? `${label} (TQ = ${tq} ms)` : label,
+      metrics: calculateMetrics(processes, segments),
+    };
+  });
 }
 
 /* =========================================================================
@@ -401,6 +471,15 @@ function renderValidation(errors) {
   box.hidden = false;
 }
 
+/* ---------- Gantt chart ---------- */
+
+/**
+ * Playback state for the Gantt chart.
+ *   allMode = true  -> every block is shown (normal view)
+ *   allMode = false -> only blocks 1..step are shown; block `step` is highlighted
+ */
+const playback = { segments: [], step: 1, allMode: true, timer: null };
+
 /**
  * Draws the Gantt chart.
  * Every block has the SAME width, whatever its duration; the duration is
@@ -450,11 +529,95 @@ function renderGantt(segments) {
 
   inner.append(bar, axis, unit);
   container.appendChild(inner);
+
+  // Start in "show all" mode every time a new chart is drawn.
+  stopPlayback();
+  playback.segments = segments;
+  playback.step = 1;
+  playback.allMode = true;
+  renderPlayback();
 }
 
-/** Fills the per-process results table and the four summary metrics. */
+/**
+ * Applies the playback state to the chart: hides future blocks,
+ * highlights the current block and explains it in the step bar.
+ */
+function renderPlayback() {
+  const { segments, step, allMode } = playback;
+  const n = segments.length;
+  const visible = allMode ? n : step;
+
+  document.querySelectorAll('#gantt .gantt-seg').forEach((el, i) => {
+    el.classList.toggle('future', i >= visible);
+    el.classList.toggle('current', !allMode && i === step - 1);
+  });
+  // Tick i marks the START of block i (tick n is the final end time).
+  document.querySelectorAll('#gantt .tick').forEach((el, i) => {
+    el.classList.toggle('future', i > visible);
+  });
+
+  const info = $('step-info');
+  if (allMode) {
+    info.innerHTML = `All <strong>${n}</strong> blocks shown. Use <strong>Next</strong> or <strong>Play</strong> to go through them one by one.`;
+  } else {
+    const s = segments[step - 1];
+    const what = s.pid === 'IDLE'
+      ? `<strong>CPU idle</strong> (${s.note})`
+      : `<strong>${s.pid}</strong> runs ${fmtTime(roundTime(s.end - s.start))} ms (${s.note})`;
+    const queue = s.waiting.length ? s.waiting.join(', ') : 'empty';
+    info.innerHTML =
+      `<strong>Step ${step} / ${n}</strong> · ${fmtTime(s.start)}–${fmtTime(s.end)} ms · ${what}` +
+      ` · Ready queue: <strong>${queue}</strong>`;
+  }
+
+  $('prev-btn').disabled = allMode || step <= 1;
+  $('next-btn').disabled = !allMode && step >= n;
+  $('all-btn').disabled = allMode;
+  $('play-btn').textContent = playback.timer ? '❚❚ Pause' : '▶ Play';
+}
+
+/** Shows only blocks 1..step. */
+function goToStep(step) {
+  playback.allMode = false;
+  playback.step = Math.max(1, Math.min(step, playback.segments.length));
+  renderPlayback();
+}
+
+function stopPlayback() {
+  clearInterval(playback.timer);
+  playback.timer = null;
+}
+
+/** Play / Pause: adds one block every PLAY_INTERVAL ms. */
+function togglePlay() {
+  if (playback.timer) {
+    stopPlayback();
+    renderPlayback();
+    return;
+  }
+  const n = playback.segments.length;
+  if (playback.allMode || playback.step >= n) goToStep(1);
+  playback.timer = setInterval(() => {
+    if (playback.step >= n) {
+      stopPlayback();
+      renderPlayback();
+      return;
+    }
+    goToStep(playback.step + 1);
+  }, PLAY_INTERVAL);
+  renderPlayback();
+}
+
+/* ---------- Results ---------- */
+
+/**
+ * Fills the per-process results table and the four summary metrics.
+ * Every value also carries a hidden "working" line (e.g. "23 − 1")
+ * that is shown when the "Show working" toggle is on.
+ */
 function renderResults(metrics) {
   const ms = '<span class="unit">ms</span>';
+  const work = (text) => `<span class="working">${text}</span>`;
 
   $('results-body').innerHTML = metrics.rows.map((r) => `
     <tr>
@@ -462,9 +625,9 @@ function renderResults(metrics) {
       <td>${fmt2(r.at)} ${ms}</td>
       <td>${fmt2(r.bt)} ${ms}</td>
       <td>${r.pr}</td>
-      <td>${fmt2(r.ct)} ${ms}</td>
-      <td>${fmt2(r.tat)} ${ms}</td>
-      <td>${fmt2(r.wt)} ${ms}</td>
+      <td>${fmt2(r.ct)} ${ms}${work(`last block ${fmtTime(r.lastStart)}–${fmtTime(r.ct)}`)}</td>
+      <td>${fmt2(r.tat)} ${ms}${work(`${fmtTime(r.ct)} − ${fmtTime(r.at)} = ${fmtTime(r.tat)}`)}</td>
+      <td>${fmt2(r.wt)} ${ms}${work(`${fmtTime(r.tat)} − ${fmtTime(r.bt)} = ${fmtTime(r.wt)}`)}</td>
     </tr>`).join('');
 
   $('results-foot').innerHTML = `
@@ -474,17 +637,20 @@ function renderResults(metrics) {
       <td>${fmt2(metrics.twt)} ${ms}</td>
     </tr>`;
 
-  const metric = (label, value, highlight) => `
+  const sumOf = (key) => metrics.rows.map((r) => fmtTime(r[key])).join(' + ');
+
+  const metric = (label, value, working, highlight) => `
     <div class="metric${highlight ? ' highlight' : ''}">
       <div class="metric-label">${label}</div>
       <div class="metric-value">${fmt2(value)}<span class="unit">ms</span></div>
+      ${work(working)}
     </div>`;
 
   $('summary').innerHTML =
-    metric('Total Waiting Time (TWT)', metrics.twt) +
-    metric('Average Waiting Time (AWT)', metrics.awt, true) +
-    metric('Total Turnaround Time (TTAT)', metrics.ttat) +
-    metric('Average Turnaround Time (ATAT)', metrics.atat, true);
+    metric('Total Waiting Time (TWT)', metrics.twt, `${sumOf('wt')}`) +
+    metric('Average Waiting Time (AWT)', metrics.awt, `${fmt2(metrics.twt)} ÷ ${metrics.n}`, true) +
+    metric('Total Turnaround Time (TTAT)', metrics.ttat, `${sumOf('tat')}`) +
+    metric('Average Turnaround Time (ATAT)', metrics.atat, `${fmt2(metrics.ttat)} ÷ ${metrics.n}`, true);
 }
 
 /** Lists the step-by-step decisions taken by the scheduler. */
@@ -498,11 +664,60 @@ function renderTrace(trace) {
   });
 }
 
-/** Shows either the results or a short placeholder message. */
-function showOutput(visible, message = '') {
-  $('output').hidden = !visible;
-  $('placeholder').hidden = visible;
-  $('placeholder').textContent = message;
+/* ---------- Compare All ---------- */
+
+/**
+ * Shows the comparison table and bar chart.
+ * The lowest AWT and ATAT are highlighted (ties are all highlighted).
+ */
+function renderComparison(results) {
+  const awts = results.map((r) => r.metrics.awt);
+  const atats = results.map((r) => r.metrics.atat);
+  const bestAWT = Math.min(...awts);
+  const bestATAT = Math.min(...atats);
+  const isBest = (value, best) => Math.abs(value - best) < EPS;
+  const namesWith = (key, best) => results.filter((r) => isBest(r.metrics[key], best)).map((r) => r.label).join(', ');
+  const ms = '<span class="unit">ms</span>';
+
+  $('compare-best').innerHTML =
+    `Lowest AWT: <strong>${namesWith('awt', bestAWT)}</strong> (${fmt2(bestAWT)} ms) &nbsp;·&nbsp; ` +
+    `Lowest ATAT: <strong>${namesWith('atat', bestATAT)}</strong> (${fmt2(bestATAT)} ms)`;
+
+  $('compare-body').innerHTML = results.map(({ label, metrics: m }) => `
+    <tr>
+      <td><strong>${label}</strong></td>
+      <td>${fmt2(m.twt)} ${ms}</td>
+      <td class="${isBest(m.awt, bestAWT) ? 'best' : ''}">${fmt2(m.awt)} ${ms}</td>
+      <td>${fmt2(m.ttat)} ${ms}</td>
+      <td class="${isBest(m.atat, bestATAT) ? 'best' : ''}">${fmt2(m.atat)} ${ms}</td>
+    </tr>`).join('');
+
+  // Bar lengths are relative to the largest value in the chart.
+  const max = Math.max(...awts, ...atats) || 1;
+  const bar = (cls, value) =>
+    `<div class="chart-bar ${cls}" style="width:${(value / max) * 100}%">${fmt2(value)}</div>`;
+
+  $('compare-chart').innerHTML = results.map(({ label, metrics: m }) => `
+    <div class="chart-row">
+      <div class="chart-label">${label}</div>
+      <div class="chart-bars">${bar('awt', m.awt)}${bar('atat', m.atat)}</div>
+    </div>`).join('');
+}
+
+/* ---------- Visibility helpers ---------- */
+
+/** Shows the placeholder message only when no result card is visible. */
+function updatePlaceholder(message) {
+  const nothingShown = $('output').hidden && $('compare-card').hidden;
+  $('placeholder').hidden = !nothingShown;
+  if (message) $('placeholder').textContent = message;
+}
+
+function hideAllResults(message) {
+  stopPlayback();
+  $('output').hidden = true;
+  $('compare-card').hidden = true;
+  updatePlaceholder(message);
 }
 
 /* =========================================================================
@@ -516,7 +731,9 @@ const state = {
   tq: String(DEFAULT_TQ),
 };
 
-const IDLE_MESSAGE = 'Click “Run Simulation” to see the Gantt chart and results.';
+const IDLE_MESSAGE = 'Click “Run Simulation” to see the Gantt chart and results, or “Compare All” to compare the four algorithms.';
+const EMPTY_MESSAGE = 'Add at least one process to run a simulation.';
+const INVALID_MESSAGE = 'Fix the highlighted inputs to see the results.';
 
 /**
  * Validates → simulates → computes metrics → renders.
@@ -525,14 +742,14 @@ const IDLE_MESSAGE = 'Click “Run Simulation” to see the Gantt chart and resu
 function runSimulation() {
   if (state.rows.length === 0) {
     renderValidation([]);
-    showOutput(false, 'Add at least one process to run a simulation.');
+    hideAllResults(EMPTY_MESSAGE);
     return;
   }
 
   const { valid, processes, tq, errors } = validateInputs(state.rows, state.algorithm, state.tq);
   renderValidation(errors);
   if (!valid) {
-    showOutput(false, 'Fix the highlighted inputs to see the results.');
+    hideAllResults(INVALID_MESSAGE);
     return;
   }
 
@@ -546,17 +763,47 @@ function runSimulation() {
   renderGantt(segments);
   renderResults(metrics);
   renderTrace(trace);
-  showOutput(true);
+  $('output').hidden = false;
+  updatePlaceholder();
+}
+
+/**
+ * "Compare All": runs all four algorithms on the current processes.
+ * Round Robin uses the Time Quantum field, so TQ is always validated here.
+ */
+function runComparison() {
+  if (state.rows.length === 0) {
+    renderValidation([]);
+    hideAllResults(EMPTY_MESSAGE);
+    return;
+  }
+
+  const { valid, processes, tq, errors } = validateInputs(state.rows, 'RR', state.tq);
+  if (state.algorithm !== 'RR') {
+    errors.forEach((e) => {
+      if (e.field === 'tq') e.message += ' Select Round Robin to edit it (Compare All uses it for Round Robin).';
+    });
+  }
+  renderValidation(errors);
+  if (!valid) {
+    hideAllResults(INVALID_MESSAGE);
+    return;
+  }
+
+  renderComparison(compareAlgorithms(processes, tq));
+  $('compare-card').hidden = false;
+  updatePlaceholder();
+  $('compare-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 /**
  * Called whenever an input, the algorithm or the process list changes.
  * Old results no longer match the inputs, so they are hidden until the
- * user clicks "Run Simulation" again.
+ * user clicks "Run Simulation" or "Compare All" again.
  */
 function clearResults() {
   renderValidation([]);
-  showOutput(false, IDLE_MESSAGE);
+  hideAllResults(IDLE_MESSAGE);
 }
 
 /** Shows the Time Quantum field only for Round Robin. */
@@ -566,18 +813,35 @@ function syncTQVisibility() {
   $('tq').disabled = !isRR;
 }
 
-function loadDefaults() {
-  state.rows = DEFAULT_PROCESSES.map((p) => ({ at: String(p.at), bt: String(p.bt), pr: String(p.pr) }));
-  state.algorithm = 'FCFS';
-  state.tq = String(DEFAULT_TQ);
+/** Loads one of the PRESETS (also used by Reset with the default preset). */
+function loadPreset(preset) {
+  state.rows = preset.rows.map((p) => ({ at: String(p.at), bt: String(p.bt), pr: String(p.pr) }));
+  state.algorithm = preset.algorithm;
+  state.tq = String(preset.tq);
   $('algorithm').value = state.algorithm;
   $('tq').value = state.tq;
   syncTQVisibility();
   renderProcessTable(state.rows);
+  clearResults();
+}
+
+/** Fills the table with random processes (keeps the current number of rows). */
+function generateRandomProcesses() {
+  const count = state.rows.length || RANDOM_LIMITS.defaultCount;
+  state.rows = Array.from({ length: count }, () => ({
+    at: String(randomInt(0, RANDOM_LIMITS.maxAT)),
+    bt: String(randomInt(1, RANDOM_LIMITS.maxBT)),
+    pr: String(randomInt(1, RANDOM_LIMITS.maxPriority)),
+  }));
+  renderProcessTable(state.rows);
+  clearResults();
 }
 
 function init() {
   const body = $('process-body');
+
+  // Fill the "Load example" menu from PRESETS.
+  PRESETS.forEach((p) => $('preset').add(new Option(p.label, p.key)));
 
   // Typing in any cell updates state; results wait for "Run Simulation".
   body.addEventListener('input', (e) => {
@@ -603,6 +867,14 @@ function init() {
     clearResults();
   });
 
+  $('preset').addEventListener('change', (e) => {
+    const preset = PRESETS.find((p) => p.key === e.target.value);
+    if (preset) loadPreset(preset);
+    e.target.value = '';   // back to "Load example…" so the same example can be picked again
+  });
+
+  $('random-btn').addEventListener('click', generateRandomProcesses);
+
   $('algorithm').addEventListener('change', (e) => {
     state.algorithm = e.target.value;
     syncTQVisibility();
@@ -614,13 +886,11 @@ function init() {
     clearResults();
   });
 
-  // The ONLY place a simulation is started.
+  // The ONLY places a simulation is started.
   $('run-btn').addEventListener('click', runSimulation);
+  $('compare-btn').addEventListener('click', runComparison);
 
-  $('reset-btn').addEventListener('click', () => {
-    loadDefaults();
-    clearResults();
-  });
+  $('reset-btn').addEventListener('click', () => loadPreset(PRESETS[0]));
 
   $('clear-btn').addEventListener('click', () => {
     state.rows = [];
@@ -628,8 +898,25 @@ function init() {
     clearResults();
   });
 
-  loadDefaults();
-  clearResults();
+  // Gantt chart playback controls.
+  $('prev-btn').addEventListener('click', () => { stopPlayback(); goToStep(playback.step - 1); });
+  $('next-btn').addEventListener('click', () => {
+    stopPlayback();
+    goToStep(playback.allMode ? 1 : playback.step + 1);
+  });
+  $('play-btn').addEventListener('click', togglePlay);
+  $('all-btn').addEventListener('click', () => {
+    stopPlayback();
+    playback.allMode = true;
+    renderPlayback();
+  });
+
+  // "Show working" toggle only shows/hides the working lines (no re-run needed).
+  $('working-toggle').addEventListener('change', (e) => {
+    $('results-card').classList.toggle('show-working', e.target.checked);
+  });
+
+  loadPreset(PRESETS[0]);
 }
 
 if (typeof document !== 'undefined') {
@@ -640,6 +927,6 @@ if (typeof document !== 'undefined') {
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     validateInputs, simulateFCFS, simulateSJF, simulatePriority,
-    simulateRoundRobin, calculateMetrics,
+    simulateRoundRobin, calculateMetrics, compareAlgorithms,
   };
 }

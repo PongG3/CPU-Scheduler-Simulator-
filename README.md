@@ -19,11 +19,24 @@ Operating Systems Final Project — a web app that simulates **FCFS**, **SJF**, 
 
 | Button | What it does |
 |---|---|
+| Load example… | Loads a ready-made example (the test cases in Section 4) |
+| Random | Fills the table with random processes |
 | + Add Process | Adds a new row (IDs P1, P2, P3… are assigned automatically) |
 | × | Removes that process |
 | Run Simulation | Validates the inputs and shows the Gantt chart and results |
+| Compare All | Runs all four algorithms and compares their AWT and ATAT |
 | Reset | Restores the 6 default processes |
 | Clear | Removes all processes |
+
+**Under the Gantt chart and results**
+
+| Control | What it does |
+|---|---|
+| ◀ Prev / Next ▶ | Shows the Gantt chart one block at a time, with the ready queue at that moment |
+| ▶ Play / ❚❚ Pause | Plays the steps automatically |
+| Show All | Shows the whole chart again |
+| Show working | Shows the calculation under each value, e.g. `TAT = 23 − 1 = 22` |
+| Execution trace | Lists every scheduling decision in order |
 
 ---
 
@@ -177,6 +190,9 @@ SJF gives the lowest average waiting time for this data set.
 | 10 | Invalid Priority | Priority = 0 or 1.5 | Cell turns red, "Priority must be a whole number ≥ 1" | ✅ |
 | 11 | Invalid Time Quantum | TQ = 0 or 2.5 (Round Robin) | Field turns red, "Time Quantum must be a whole number ≥ 1" | ✅ |
 | 12 | Add / remove rows | Remove P2 from 6 processes | Remaining rows renumber to P1–P5 | ✅ |
+| 13 | Compare All | Default data, TQ = 4 | FCFS 23.50, SJF 21.67, Priority 21.83, RR 34.17 AWT; SJF highlighted as lowest | ✅ |
+
+Tests 1–11 can be loaded in one click from the **Load example…** menu.
 
 ---
 
@@ -190,12 +206,12 @@ SJF gives the lowest average waiting time for this data set.
 
 **`app.js` sections**
 
-1. **Default data** — the 6 sample processes
+1. **Default data** — the 6 sample processes and the example presets
 2. **Utilities** — formatting and the tie-break rule
 3. **Validation** — `validateInputs()`
 4. **Algorithms** — `simulateFCFS()`, `simulateSJF()`, `simulatePriority()`, `simulateRoundRobin()`
-5. **Metrics** — `calculateMetrics()` (CT, TAT, WT, totals, averages)
-6. **Rendering** — `renderGantt()`, `renderResults()`, `renderTrace()`
-7. **Controller** — button events and `runSimulation()`
+5. **Metrics** — `calculateMetrics()` (CT, TAT, WT, totals, averages) and `compareAlgorithms()`
+6. **Rendering** — `renderGantt()`, `renderPlayback()`, `renderResults()`, `renderComparison()`, `renderTrace()`
+7. **Controller** — button events, `runSimulation()` and `runComparison()`
 
 Tip: open **Execution trace** under the results to see every scheduling decision step by step.

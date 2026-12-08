@@ -19,7 +19,13 @@
     <section class="card">
       <div class="card-head">
         <h2>Processes</h2>
-        <button id="add-btn" class="btn btn-ghost" type="button">+ Add Process</button>
+        <div class="head-actions">
+          <select id="preset" aria-label="Load an example">
+            <option value="">Load example…</option>
+          </select>
+          <button id="random-btn" class="btn btn-ghost" type="button" title="Fill the table with random processes">Random</button>
+          <button id="add-btn" class="btn btn-ghost" type="button">+ Add Process</button>
+        </div>
       </div>
 
       <div class="table-wrap">
@@ -56,6 +62,7 @@
         <div class="toolbar-actions">
           <button id="reset-btn" class="btn btn-ghost" type="button" title="Restore the 6 default processes">Reset</button>
           <button id="clear-btn" class="btn btn-ghost" type="button" title="Remove all processes">Clear</button>
+          <button id="compare-btn" class="btn btn-secondary" type="button" title="Run all four algorithms and compare them">Compare All</button>
           <button id="run-btn" class="btn btn-primary" type="button">Run Simulation</button>
         </div>
       </div>
@@ -73,11 +80,26 @@
           <span id="algo-tag" class="tag"></span>
         </div>
         <div id="gantt" class="gantt"></div>
+
+        <!-- Step-by-step playback -->
+        <div class="playback">
+          <div class="playback-buttons">
+            <button id="prev-btn" class="btn btn-ghost btn-sm" type="button">◀ Prev</button>
+            <button id="play-btn" class="btn btn-ghost btn-sm" type="button">▶ Play</button>
+            <button id="next-btn" class="btn btn-ghost btn-sm" type="button">Next ▶</button>
+            <button id="all-btn" class="btn btn-ghost btn-sm" type="button">Show All</button>
+          </div>
+          <div id="step-info" class="step-info"></div>
+        </div>
       </section>
 
-      <section class="card">
+      <section class="card" id="results-card">
         <div class="card-head">
           <h2>Results</h2>
+          <label class="toggle">
+            <input type="checkbox" id="working-toggle">
+            Show working
+          </label>
         </div>
 
         <div id="summary" class="summary"></div>
@@ -91,8 +113,8 @@
                 <th>BT (ms)</th>
                 <th>Priority</th>
                 <th>CT (ms)</th>
-                <th>TAT (ms)</th>
-                <th>WT (ms)</th>
+                <th>TAT (ms)<span class="working">= CT − AT</span></th>
+                <th>WT (ms)<span class="working">= TAT − BT</span></th>
               </tr>
             </thead>
             <tbody id="results-body"></tbody>
@@ -108,6 +130,36 @@
         </details>
       </section>
     </div>
+
+    <!-- ============ Compare All ============ -->
+    <section class="card" id="compare-card" hidden>
+      <div class="card-head">
+        <h2>Algorithm Comparison</h2>
+      </div>
+
+      <div id="compare-best" class="compare-best"></div>
+
+      <div class="table-wrap">
+        <table class="data-table results-table">
+          <thead>
+            <tr>
+              <th>Algorithm</th>
+              <th>TWT (ms)</th>
+              <th>AWT (ms)</th>
+              <th>TTAT (ms)</th>
+              <th>ATAT (ms)</th>
+            </tr>
+          </thead>
+          <tbody id="compare-body"></tbody>
+        </table>
+      </div>
+
+      <div class="chart-legend">
+        <span><span class="legend-dot awt"></span>AWT (ms)</span>
+        <span><span class="legend-dot atat"></span>ATAT (ms)</span>
+      </div>
+      <div id="compare-chart" class="compare-chart"></div>
+    </section>
 
   </div>
 </body>
