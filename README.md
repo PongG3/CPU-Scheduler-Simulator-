@@ -19,7 +19,6 @@ Operating Systems Final Project — a web app that simulates **FCFS**, **SJF**, 
 
 | Button | What it does |
 |---|---|
-| Load example… | Loads a ready-made example (the test cases in Section 4) |
 | Random | Fills the table with random processes |
 | + Add Process | Adds a new row (IDs P1, P2, P3… are assigned automatically) |
 | × | Removes that process |
@@ -190,8 +189,6 @@ SJF gives the lowest average waiting time for this data set.
 | 11 | Invalid Time Quantum | TQ = 0 or 2.5 (Round Robin) | Field turns red, "Time Quantum must be a whole number ≥ 1" | ✅ |
 | 12 | Add / remove rows | Remove P2 from 6 processes | Remaining rows renumber to P1–P5 | ✅ |
 
-Tests 1–11 can be loaded in one click from the **Load example…** menu.
-
 ---
 
 ## 5. Project Files
@@ -204,7 +201,7 @@ Tests 1–11 can be loaded in one click from the **Load example…** menu.
 
 **`app.js` sections**
 
-1. **Default data** — the 6 sample processes and the example presets
+1. **Default data** — the 6 sample processes
 2. **Utilities** — formatting and the tie-break rule
 3. **Validation** — `validateInputs()`
 4. **Algorithms** — `simulateFCFS()`, `simulateSJF()`, `simulatePriority()`, `simulateRoundRobin()`

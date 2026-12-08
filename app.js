@@ -4,7 +4,7 @@
  * All times are in milliseconds (ms).
  *
  * File map (read top to bottom during a demo):
- *   1. Constants, default data & example presets
+ *   1. Constants & default data
  *   2. Small utilities (formatting, tie-breaking, random numbers)
  *   3. Validation                      -> validateInputs()
  *   4. Scheduling algorithms           -> simulateFCFS(), simulateSJF(),
@@ -31,7 +31,7 @@
 'use strict';
 
 /* =========================================================================
- * 1. CONSTANTS, DEFAULT DATA & EXAMPLE PRESETS
+ * 1. CONSTANTS & DEFAULT DATA
  * ========================================================================= */
 
 /** The 6 default processes. Process IDs (P1..Pn) come from the row order. */
@@ -46,20 +46,6 @@ const DEFAULT_PROCESSES = [
 
 const DEFAULT_TQ = 4;
 
-/**
- * Ready-made examples for the "Load example" menu.
- * They match the test cases in README.md, so each one can be shown live.
- */
-const PRESETS = [
-  { key: 'default',  label: 'Default (6 processes)',            algorithm: 'FCFS',     tq: 4, rows: DEFAULT_PROCESSES },
-  { key: 'idle',     label: 'CPU idle gaps',                    algorithm: 'FCFS',     tq: 4, rows: [{ at: 3, bt: 2, pr: 1 }, { at: 8, bt: 3, pr: 1 }] },
-  { key: 'tieSJF',   label: 'Tie-breaking (SJF)',               algorithm: 'SJF',      tq: 4, rows: [{ at: 0, bt: 5, pr: 2 }, { at: 1, bt: 3, pr: 1 }, { at: 1, bt: 3, pr: 1 }] },
-  { key: 'tiePri',   label: 'Tie-breaking (Priority)',          algorithm: 'PRIORITY', tq: 4, rows: [{ at: 0, bt: 5, pr: 2 }, { at: 1, bt: 3, pr: 1 }, { at: 1, bt: 3, pr: 1 }] },
-  { key: 'rrEdge',   label: 'RR: arrival at quantum end',       algorithm: 'RR',       tq: 4, rows: DEFAULT_PROCESSES },
-  { key: 'single',   label: 'Single process (RR)',              algorithm: 'RR',       tq: 4, rows: [{ at: 2, bt: 10, pr: 1 }] },
-  { key: 'decimal',  label: 'Decimal times',                    algorithm: 'FCFS',     tq: 4, rows: [{ at: 0, bt: 2.5, pr: 1 }, { at: 1, bt: 1.5, pr: 1 }] },
-  { key: 'invalid',  label: 'Invalid inputs (validation demo)', algorithm: 'RR',       tq: 0, rows: [{ at: -1, bt: 0, pr: 1.5 }, { at: 2, bt: 5, pr: 0 }] },
-];
 
 const ALGORITHM_LABELS = {
   FCFS: 'FCFS',
@@ -719,11 +705,11 @@ function syncTQVisibility() {
   $('tq').disabled = !isRR;
 }
 
-/** Loads one of the PRESETS (also used by Reset with the default preset). */
-function loadPreset(preset) {
-  state.rows = preset.rows.map((p) => ({ at: String(p.at), bt: String(p.bt), pr: String(p.pr) }));
-  state.algorithm = preset.algorithm;
-  state.tq = String(preset.tq);
+/** Loads the 6 default processes (on page load and when Reset is clicked). */
+function loadDefaults() {
+  state.rows = DEFAULT_PROCESSES.map((p) => ({ at: String(p.at), bt: String(p.bt), pr: String(p.pr) }));
+  state.algorithm = 'FCFS';
+  state.tq = String(DEFAULT_TQ);
   $('algorithm').value = state.algorithm;
   $('tq').value = state.tq;
   syncTQVisibility();
@@ -745,9 +731,6 @@ function generateRandomProcesses() {
 
 function init() {
   const body = $('process-body');
-
-  // Fill the "Load example" menu from PRESETS.
-  PRESETS.forEach((p) => $('preset').add(new Option(p.label, p.key)));
 
   // Typing in any cell updates state; results wait for "Run Simulation".
   body.addEventListener('input', (e) => {
@@ -773,12 +756,6 @@ function init() {
     clearResults();
   });
 
-  $('preset').addEventListener('change', (e) => {
-    const preset = PRESETS.find((p) => p.key === e.target.value);
-    if (preset) loadPreset(preset);
-    e.target.value = '';   // back to "Load example…" so the same example can be picked again
-  });
-
   $('random-btn').addEventListener('click', generateRandomProcesses);
 
   $('algorithm').addEventListener('change', (e) => {
@@ -795,7 +772,7 @@ function init() {
   // The ONLY place a simulation is started.
   $('run-btn').addEventListener('click', runSimulation);
 
-  $('reset-btn').addEventListener('click', () => loadPreset(PRESETS[0]));
+  $('reset-btn').addEventListener('click', loadDefaults);
 
   $('clear-btn').addEventListener('click', () => {
     state.rows = [];
@@ -821,7 +798,7 @@ function init() {
     $('results-card').classList.toggle('show-working', e.target.checked);
   });
 
-  loadPreset(PRESETS[0]);
+  loadDefaults();
 }
 
 if (typeof document !== 'undefined') {
