@@ -46,11 +46,10 @@ const DEFAULT_PROCESSES = [
 
 const DEFAULT_TQ = 4;
 
-
 const ALGORITHM_LABELS = {
   FCFS: 'FCFS',
-  SJF: 'SJF (Non-preemptive)',
-  PRIORITY: 'Priority (Non-preemptive)',
+  SJF: 'SJF',
+  PRIORITY: 'Priority',
   RR: 'Round Robin',
 };
 
