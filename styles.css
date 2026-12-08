@@ -67,13 +67,16 @@ body {
 }
 .card-head h2 { margin: 0; font-size: 16px; font-weight: 600; }
 
+/* Algorithm label next to "Gantt Chart" (e.g. "FCFS") */
 .tag {
-  font-size: 12px;
-  color: var(--muted);
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  padding: 3px 10px;
+  font-size: 14px;
+  font-weight: 650;
+  color: #ffffff;
+  background: rgba(79, 140, 255, 0.22);
+  border: 1px solid var(--accent);
+  padding: 5px 14px;
   border-radius: 999px;
+  letter-spacing: 0.02em;
 }
 
 /* ---------- Buttons & fields ---------- */
