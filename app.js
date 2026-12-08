@@ -48,8 +48,8 @@ const ALGORITHM_LABELS = {
   RR: 'Round Robin',
 };
 
-/** Minimum horizontal pixels per 1 ms in the Gantt chart (chart scrolls if wider). */
-const PX_PER_MS = 26;
+/** Minimum width of one Gantt block in px (chart scrolls only if there are many blocks). */
+const MIN_SEGMENT_PX = 56;
 
 /** Tolerance for floating-point comparisons when decimals are used. */
 const EPS = 1e-9;
@@ -403,18 +403,19 @@ function renderValidation(errors) {
 
 /**
  * Draws the Gantt chart.
- * Each segment's width is proportional to its duration (flex-grow = duration).
- * Time markers are placed at every segment boundary using left = time / total.
+ * Every block has the SAME width, whatever its duration; the duration is
+ * shown as a label inside the block. Time markers sit on every block
+ * boundary: boundary i is at i / numberOfBlocks of the chart width.
  */
 function renderGantt(segments) {
   const container = $('gantt');
   container.innerHTML = '';
 
-  const total = segments[segments.length - 1].end;
+  const count = segments.length;
 
   const inner = document.createElement('div');
   inner.className = 'gantt-inner';
-  inner.style.minWidth = `${Math.ceil(total * PX_PER_MS) + 24}px`;
+  inner.style.minWidth = `${count * MIN_SEGMENT_PX + 24}px`;
 
   // --- Bar of segments ---
   const bar = document.createElement('div');
@@ -424,7 +425,7 @@ function renderGantt(segments) {
     const isIdle = seg.pid === 'IDLE';
     const el = document.createElement('div');
     el.className = `gantt-seg${isIdle ? ' idle' : ''}`;
-    el.style.flex = `${duration} 1 0px`;
+    el.style.flex = '1 1 0px';   // equal width for every block
     if (!isIdle) el.style.background = colorOf(seg.pid);
     el.title = `${isIdle ? 'CPU Idle' : seg.pid}: ${fmtTime(seg.start)}–${fmtTime(seg.end)} ms (${fmtTime(duration)} ms)`;
     el.innerHTML = `<span class="seg-label">${seg.pid}</span><span class="seg-dur">${fmtTime(duration)} ms</span>`;
@@ -435,10 +436,10 @@ function renderGantt(segments) {
   const axis = document.createElement('div');
   axis.className = 'gantt-axis';
   const times = [segments[0].start, ...segments.map((s) => s.end)];
-  times.forEach((t) => {
+  times.forEach((t, i) => {
     const tick = document.createElement('span');
     tick.className = 'tick';
-    tick.style.left = `${(t / total) * 100}%`;
+    tick.style.left = `${(i / count) * 100}%`;
     tick.textContent = fmtTime(t);
     axis.appendChild(tick);
   });
